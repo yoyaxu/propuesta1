@@ -1,0 +1,86 @@
+// TerrenoForte RD - Prisma Schema
+// Data source: ROE 2025-2 (Registro de Oferta de Edificaciones) - Oficina Nacional de Estadística (ONE), República Dominicana
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Municipio {
+  id                String   @id @default(cuid())
+  name              String   @unique
+  // Distribución de obras por estado (porcentajes)
+  pctActive         Float    // % obras activas
+  pctStopped        Float    // % paralizadas
+  pctInExecution    Float    // % en ejecución
+  pctCompleted      Float    // % culminadas
+  pctAbandoned      Float    // % abandonadas
+  pctOnPlans        Float    // % en planos
+  // Cantidades absolutas
+  totalObras        Int      // Total obras registradas
+  activeObras       Int      // Obras activas
+  // Áreas (m²)
+  totalAreaM2       Float    // Área total de construcción de obras activas
+  individualAreaM2  Float    // Área individual de construcción
+  pctAreaShare      Float    // % del área total regional
+  // Tipo de vivienda (%)
+  pctApartments     Float    // % apartamentos
+  pctHouses         Float    // % casas
+  // Mercado (unidades)
+  soldUnits         Int      // Vendidas/separadas/reservadas
+  immediateOffer    Int      // Oferta inmediata
+  futureOffer       Int      // Oferta futura
+  notCommercial     Int      // No comercializables
+  // Precio
+  avgPricePerM2     Float?   // Precio promedio por m² apartamentos (RD$), null si no disponible
+  // Tamaño de obras (%)
+  pctSmall          Float    // 100-200 m²
+  pctMedium         Float    // 201-500 m²
+  pctLarge          Float    // 501-2000 m²
+  pctXLarge         Float    // 2001-5000 m²
+  pctXXLarge        Float    // 5001-15000 m²
+  pctMega           Float    // >15000 m²
+  // Metadata
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  barrios           Barrio[]
+
+  @@map("municipios")
+}
+
+model Barrio {
+  id              String   @id @default(cuid())
+  name            String
+  municipioId     String
+  municipio       Municipio @relation(fields: [municipioId], references: [id])
+  // Métricas
+  totalObras      Int      // Cantidad de obras activas
+  totalAreaM2     Float    // Área total de construcción (m²)
+  pctAreaShare    Float    // % del área total regional
+  avgPricePerM2   Float?   // Precio promedio por m² (apartamentos) - null si no disponible
+  obrasRank       Int?     // Ranking por cantidad de obras (top 20)
+  areaRank        Int?     // Ranking por área (top 20)
+  priceRank       Int?     // Ranking por precio (top 20)
+  // Categorización automática
+  category        String   // high-value | mid-value | emerging | affordable
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("barrios")
+}
+
+model PriceRange {
+  id              String   @id @default(cuid())
+  range           String   // "0-3M", "3-5M", "5-8M", "8-15M", "15-25M", "25M+"
+  label           String   // "Hasta RD$3,000,000", etc.
+  pctUnits        Float    // % de unidades en oferta
+  pctArea         Float    // % del área individual
+  createdAt       DateTime @default(now())
+
+  @@map("price_ranges")
+}
