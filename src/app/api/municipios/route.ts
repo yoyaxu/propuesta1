@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { data } from "@/lib/data"
 import { calculateInvestmentScore, type InvestmentProfile } from "@/lib/investment-score"
+
+export const runtime = "nodejs"
 
 export async function GET(request: NextRequest) {
   try {
@@ -8,9 +10,7 @@ export async function GET(request: NextRequest) {
     const profile = (searchParams.get("profile") || "equilibrado") as InvestmentProfile
     const sortBy = searchParams.get("sortBy") || "score"
 
-    const municipios = await db.municipio.findMany({
-      include: { barrios: true },
-    })
+    const municipios = data.getAllMunicipios()
 
     const result = municipios.map((m) => {
       const score = calculateInvestmentScore(
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
         immediateOffer: m.immediateOffer,
         futureOffer: m.futureOffer,
         notCommercial: m.notCommercial,
-        barriosCount: m.barrios.length,
+        barriosCount: data.countBarriosByMunicipio(m.id),
         score,
       }
     })
@@ -74,7 +74,7 @@ export async function GET(request: NextRequest) {
       meta: {
         profile,
         total: result.length,
-        source: "ROE 2025-2 - Oficina Nacional de Estadística (ONE) - República Dominicana",
+        source: data.meta.source,
       },
     })
   } catch (error) {

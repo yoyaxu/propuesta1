@@ -1,31 +1,24 @@
 import { NextRequest, NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { data } from "@/lib/data"
+
+export const runtime = "nodejs"
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
-    const municipioId = searchParams.get("municipioId")
-    const category = searchParams.get("category")
-    const minObras = parseInt(searchParams.get("minObras") || "0")
+    const municipioId = searchParams.get("municipioId") || undefined
+    const category = searchParams.get("category") || undefined
+    const minObras = parseInt(searchParams.get("minObras") || "0") || undefined
     const sortBy = searchParams.get("sortBy") || "obras"
-    const limit = parseInt(searchParams.get("limit") || "50")
+    const limit = parseInt(searchParams.get("limit") || "50") || undefined
 
-    const where: any = {}
-    if (municipioId) where.municipioId = municipioId
-    if (category) where.category = category
-    if (minObras > 0) where.totalObras = { gte: minObras }
-
-    const barrios = await db.barrio.findMany({
-      where,
-      include: { municipio: true },
-      take: limit,
-    })
+    const barrios = data.getBarriosFiltered({ municipioId, category, minObras, limit })
 
     let result = barrios.map((b) => ({
       id: b.id,
       name: b.name,
       municipioId: b.municipioId,
-      municipioName: b.municipio.name,
+      municipioName: b.municipioName,
       totalObras: b.totalObras,
       totalAreaM2: b.totalAreaM2,
       pctAreaShare: b.pctAreaShare,
@@ -53,7 +46,7 @@ export async function GET(request: NextRequest) {
       data: result,
       meta: {
         total: result.length,
-        source: "ROE 2025-2 - Oficina Nacional de Estadística (ONE) - República Dominicana",
+        source: data.meta.source,
       },
     })
   } catch (error) {

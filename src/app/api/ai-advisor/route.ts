@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { data } from "@/lib/data"
 import { calculateInvestmentScore, type InvestmentProfile } from "@/lib/investment-score"
 
 export const runtime = "nodejs"
@@ -7,9 +7,9 @@ export const maxDuration = 60
 
 interface AdvisorRequest {
   profile: InvestmentProfile
-  budget: number // Presupuesto en RD$
+  budget: number
   propertyType: "apartamento" | "casa" | "indistinto"
-  horizon: "corto" | "mediano" | "largo" // 1-2 / 3-5 / 6+ años
+  horizon: "corto" | "mediano" | "largo"
   goal: "renta" | "reventa" | "residencia" | "diversificar"
   additionalContext?: string
 }
@@ -19,8 +19,7 @@ export async function POST(request: NextRequest) {
     const body: AdvisorRequest = await request.json()
     const { profile, budget, propertyType, horizon, goal, additionalContext } = body
 
-    // Fetch all municipios with scores
-    const municipios = await db.municipio.findMany({ include: { barrios: true } })
+    const municipios = data.getAllMunicipios()
 
     const municipiosWithScores = municipios.map((m) => {
       const score = calculateInvestmentScore(
@@ -60,21 +59,15 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    // Calcular m² aproximado que el usuario puede comprar con su presupuesto
     const affordableMunicipios = municipiosWithScores
       .filter((m) => m.avgPricePerM2 !== null && m.avgPricePerM2 > 0)
       .map((m) => ({
         ...m,
         approxM2: Math.round(budget / m.avgPricePerM2!),
-        approxM2With25pctDown: Math.round((budget * 0.75) / m.avgPricePerM2!), // 25% inicial
+        approxM2With25pctDown: Math.round((budget * 0.75) / m.avgPricePerM2!),
       }))
 
-    // Top barrios por score (filtrado por municipio top)
-    const topBarrios = await db.barrio.findMany({
-      where: { avgPricePerM2: { not: null } },
-      include: { municipio: true },
-      take: 10,
-    })
+    const topBarrios = data.getBarriosFiltered({ limit: 10 }).filter((b) => b.avgPricePerM2 !== null)
 
     const context = {
       perfilInversor: profile,
@@ -87,7 +80,7 @@ export async function POST(request: NextRequest) {
       municipios: affordableMunicipios,
       topBarrios: topBarrios.map((b) => ({
         nombre: b.name,
-        municipio: b.municipio.name,
+        municipio: b.municipioName,
         precioM2: b.avgPricePerM2,
         obras: b.totalObras,
         categoria: b.category,
@@ -96,7 +89,6 @@ export async function POST(request: NextRequest) {
       cobertura: "Región Metropolitana de República Dominicana",
     }
 
-    // Construir prompt para el LLM
     const systemPrompt = `Eres un asesor inmobiliario experto en el mercado de República Dominicana, especializado en la Región Metropolitana. Tienes acceso a datos oficiales del ROE 2025-2 (Registro de Oferta de Edificaciones) de la Oficina Nacional de Estadística (ONE).
 
 Tu tarea es analizar el perfil del inversor y los datos de municipios y barrios disponibles, y emitir una recomendación profesional, específica y accionable.
@@ -153,7 +145,6 @@ COBERTURA: ${context.cobertura}
 
 Genera tu análisis siguiendo el formato indicado. Sé específico con cifras y recomendaciones accionables.`
 
-    // Llamar al LLM con z-ai-web-dev-sdk
     let aiAnalysis: string
     try {
       const ZAI = (await import("z-ai-web-dev-sdk")).default
@@ -187,7 +178,7 @@ Genera tu análisis siguiendo el formato indicado. Sé específico con cifras y 
           })),
         },
         meta: {
-          source: "ROE 2025-2 - Oficina Nacional de Estadística (ONE)",
+          source: data.meta.source,
           generatedAt: new Date().toISOString(),
         },
       },
@@ -201,7 +192,6 @@ Genera tu análisis siguiendo el formato indicado. Sé específico con cifras y 
   }
 }
 
-// Fallback en caso de fallo del LLM
 function generateFallbackAnalysis(context: any, municipios: any[]): string {
   const top3 = [...municipios].sort((a, b) => b.score - a.score).slice(0, 3)
 

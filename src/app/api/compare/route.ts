@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { data } from "@/lib/data"
 import { calculateInvestmentScore, type InvestmentProfile } from "@/lib/investment-score"
+
+export const runtime = "nodejs"
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,10 +17,7 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const municipios = await db.municipio.findMany({
-      where: { id: { in: ids } },
-      include: { barrios: true },
-    })
+    const municipios = data.getMunicipiosByIds(ids)
 
     const result = municipios.map((m) => {
       const score = calculateInvestmentScore(
@@ -59,10 +58,17 @@ export async function GET(request: NextRequest) {
         immediateOffer: m.immediateOffer,
         futureOffer: m.futureOffer,
         notCommercial: m.notCommercial,
-        barriosCount: m.barrios.length,
+        barriosCount: data.countBarriosByMunicipio(m.id),
         score,
       }
     })
+
+    if (result.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "No se encontraron municipios con esos IDs" },
+        { status: 404 }
+      )
+    }
 
     // Identificar ganador por categoría
     const winner = {

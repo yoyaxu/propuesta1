@@ -1,18 +1,15 @@
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import { data } from "@/lib/data"
+
+export const runtime = "nodejs"
 
 export async function GET() {
   try {
-    const priceRanges = await db.priceRange.findMany({
-      orderBy: { range: "asc" },
-    })
-
+    const priceRanges = data.getAllPriceRanges()
     return NextResponse.json({
       success: true,
       data: priceRanges,
-      meta: {
-        source: "ROE 2025-2 - Oficina Nacional de Estadística (ONE) - República Dominicana",
-      },
+      meta: { source: data.meta.source },
     })
   } catch (error) {
     console.error("Error fetching price ranges:", error)
